@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>냥냥 수박게임</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="game">
+
+    <!-- 왼쪽 위: 레벨 / 목표 / 점수 -->
+    <section class="info card">
+      <div class="info-level">
+        <span class="label">현재 레벨</span>
+        <span class="level-badge">Lv.<strong id="level">1</strong></span>
+      </div>
+      <p class="info-target">다음 목표: <strong id="target">100</strong>점</p>
+      <div class="info-score">
+        <span class="label">현재 점수</span>
+        <strong id="score">0</strong>
+      </div>
+    </section>
+
+    <!-- 오른쪽 위: 보유 코인 / 상점 -->
+    <section class="wallet">
+      <p class="coin card">
+        <span class="coin-icon">🪙</span>
+        <span class="label">보유 코인</span>
+        <strong id="coin">0</strong>
+      </p>
+      <button class="btn btn-shop" type="button">🛒 상점</button>
+    </section>
+
+    <!-- 가운데: 게임 상자 -->
+    <section class="play-area">
+      <h1 class="title">냥냥 수박게임</h1>
+
+      <!-- 과일을 잡고 있는 집게 -->
+      <div class="dropper">
+        <div class="dropper-bar"><span>🐾</span></div>
+        <div class="claw">
+          <span class="claw-arm left"></span>
+          <span class="claw-arm right"></span>
+          <canvas class="holding" role="img"></canvas>
+        </div>
+      </div>
+
+      <!-- 상자 -->
+      <div class="box">
+        <div class="box-lid"></div>
+        <div class="box-body">
+          <div class="dead-line"><span>여기 넘으면 끝!</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 왼쪽 아래: 다음 과일 / 보유 아이템 -->
+    <section class="side">
+      <div class="next card">
+        <span class="label">다음 과일</span>
+        <canvas id="next-fruit" role="img"></canvas>
+        <span id="next-name"></span>
+      </div>
+      <div class="inventory card">
+        <span class="label">내 아이템</span>
+        <ul id="inventory-list"></ul>
+      </div>
+    </section>
+
+    <!-- 오른쪽 아래: 과일 단계 표시 -->
+    <section class="stages">
+      <div class="stage-circle">
+        <span class="stage-title">과일<br>단계</span>
+        <canvas class="stage" style="--i:0" role="img" aria-label="1단계 체리" title="1단계 체리"></canvas>
+        <canvas class="stage" style="--i:1" role="img" aria-label="2단계 딸기" title="2단계 딸기"></canvas>
+        <canvas class="stage" style="--i:2" role="img" aria-label="3단계 포도" title="3단계 포도"></canvas>
+        <canvas class="stage" style="--i:3" role="img" aria-label="4단계 귤" title="4단계 귤"></canvas>
+        <canvas class="stage" style="--i:4" role="img" aria-label="5단계 사과" title="5단계 사과"></canvas>
+        <canvas class="stage" style="--i:5" role="img" aria-label="6단계 복숭아" title="6단계 복숭아"></canvas>
+        <canvas class="stage" style="--i:6" role="img" aria-label="7단계 파인애플" title="7단계 파인애플"></canvas>
+        <canvas class="stage" style="--i:7" role="img" aria-label="8단계 수박" title="8단계 수박"></canvas>
+      </div>
+    </section>
+
+    <!-- 아래: 과일 커스텀 -->
+    <section class="bottom">
+      <button class="btn btn-custom" type="button">🎨 과일 커스텀</button>
+    </section>
+
+  </main>
+</body>
+</html>
