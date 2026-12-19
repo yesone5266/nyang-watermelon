@@ -102,6 +102,37 @@
     </div>
   </div>
 
+  <!-- 과일 커스텀 창 (처음엔 숨김) -->
+  <div class="modal" id="custom-modal" role="dialog" aria-modal="true" aria-labelledby="custom-title">
+    <div class="modal-box card">
+      <h2 id="custom-title">🎨 과일 커스텀</h2>
+      <div id="custom-fruits"></div>
+      <div>
+        <canvas id="custom-preview" role="img"></canvas>
+        <p id="photo-hint"></p>
+      </div>
+      <div class="custom-row">
+        <button class="btn btn-small" id="photo-upload" type="button">사진 올리기</button>
+        <button class="btn btn-small" id="photo-remove" type="button">사진 지우기</button>
+        <button class="btn btn-small" id="photo-all" type="button">모두 적용</button>
+        <input id="photo-input" type="file" accept="image/*" hidden>
+      </div>
+      <label class="custom-row">사진 크기
+        <input id="photo-zoom" type="range" min="1" max="4" step="0.05" value="1">
+      </label>
+      <div class="custom-row">
+        <span>손 색상</span>
+        <div id="hand-palette">
+          <label title="직접 고르기">+<input id="hand-picker" type="color" aria-label="손 색상 직접 고르기"></label>
+        </div>
+      </div>
+      <div class="custom-row">
+        <button class="btn btn-modal btn-plain" id="custom-reset" type="button">모두 처음으로</button>
+        <button class="btn btn-modal" id="custom-close" type="button">완료</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 게임 오버 창 (처음엔 숨김) -->
   <div class="modal" id="game-over" role="dialog" aria-modal="true" aria-labelledby="over-title">
     <div class="modal-box card">

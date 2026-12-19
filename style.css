@@ -468,6 +468,55 @@ strong { font-weight: 400; }
 #shop-list .item-count { font-size: 0.95rem; }
 ul { list-style: none; }
 
+/* ===== 과일 커스텀 창 ===== */
+#custom-modal .modal-box { gap: 12px; padding: 18px 20px; }
+#custom-fruits {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+}
+#custom-fruits button {
+  padding: 2px;
+  background: none;
+  border: 2px solid transparent;
+  border-radius: 10px;
+}
+#custom-fruits button[aria-pressed="true"] {
+  background: var(--secondary-light);
+  border-color: var(--text);
+}
+#custom-fruits canvas { display: block; width: 100%; }
+#custom-preview { width: 190px; height: 190px; }
+#custom-preview.movable { cursor: move; touch-action: none; }
+#photo-hint { font-size: 1rem; opacity: 0.8; }
+.custom-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  font-size: 1.05rem;
+}
+.custom-row > span { flex-shrink: 0; }
+#photo-zoom { flex: 1; min-width: 0; max-width: 200px; accent-color: var(--accent); }
+#hand-palette { display: flex; flex-wrap: wrap; gap: 6px; }
+#hand-palette > * {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--text);
+  border-radius: 50%;
+  cursor: pointer;
+}
+#hand-palette > [aria-pressed="true"],
+#hand-palette > .selected { outline: 3px solid var(--primary); outline-offset: 1px; }
+#hand-picker { position: absolute; width: 1px; height: 1px; opacity: 0; }
+#hand-palette label { position: relative; background: var(--white); }
+#hand-palette label:focus-within { outline: 3px solid var(--accent); outline-offset: 1px; }
+.btn-plain { background: var(--white); color: var(--text); }
+#custom-modal .btn-modal { padding: 6px 22px; font-size: 1.15rem; }
+
 /* ===== 알림 ===== */
 #toast {
   position: fixed;

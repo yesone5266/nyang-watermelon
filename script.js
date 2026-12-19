@@ -24,15 +24,25 @@ const DROP_KINDS = 4;         // 집게에 나오는 과일 종류 (1~4단계)
 // score  : 이 과일 두 개가 합쳐질 때 얻는 점수
 // imgSize: 원본 이미지 크기(px)
 // bodyY, bodyR: 이미지에서 꼭지·잎을 뺀 몸통의 중심 높이와 반지름 (이미지 크기 = 1)
+// face : 사진이 들어갈 얼굴 자리 [중심 x, 중심 y, 반지름] (원본 이미지의 px)
+// hands: 왼손과 오른손의 중심 [x, y] (원본 이미지의 px)
 const FRUITS = [
-  { name: "체리",     radius: 15, score: 2,   imgSize: 361, bodyY: 0.630, bodyR: 0.407 },
-  { name: "딸기",     radius: 22, score: 4,   imgSize: 359, bodyY: 0.535, bodyR: 0.440 },
-  { name: "포도",     radius: 30, score: 8,   imgSize: 388, bodyY: 0.560, bodyR: 0.430 },
-  { name: "귤",       radius: 38, score: 16,  imgSize: 358, bodyY: 0.585, bodyR: 0.433 },
-  { name: "사과",     radius: 47, score: 32,  imgSize: 379, bodyY: 0.586, bodyR: 0.423 },
-  { name: "복숭아",   radius: 57, score: 64,  imgSize: 372, bodyY: 0.578, bodyR: 0.427 },
-  { name: "파인애플", radius: 68, score: 128, imgSize: 429, bodyY: 0.628, bodyR: 0.361 },
-  { name: "수박",     radius: 80, score: 256, imgSize: 430, bodyY: 0.572, bodyR: 0.430 },
+  { name: "체리",     radius: 15, score: 2,   imgSize: 361, bodyY: 0.630, bodyR: 0.407,
+    face: [181, 229, 110], hands: [[65.5, 283], [298, 281]] },
+  { name: "딸기",     radius: 22, score: 4,   imgSize: 359, bodyY: 0.535, bodyR: 0.440,
+    face: [184, 216, 107], hands: [[74, 267.5], [292, 268.5]] },
+  { name: "포도",     radius: 30, score: 8,   imgSize: 388, bodyY: 0.560, bodyR: 0.430,
+    face: [195, 231, 112], hands: [[77, 286.5], [310.5, 287]] },
+  { name: "귤",       radius: 38, score: 16,  imgSize: 358, bodyY: 0.585, bodyR: 0.433,
+    face: [179, 218, 109], hands: [[63.5, 272.5], [294, 271.5]] },
+  { name: "사과",     radius: 47, score: 32,  imgSize: 379, bodyY: 0.586, bodyR: 0.423,
+    face: [187, 232, 116], hands: [[62.5, 288.5], [309.5, 289]] },
+  { name: "복숭아",   radius: 57, score: 64,  imgSize: 372, bodyY: 0.578, bodyR: 0.427,
+    face: [187, 227, 116], hands: [[72.5, 285.5], [304, 284.5]] },
+  { name: "파인애플", radius: 68, score: 128, imgSize: 429, bodyY: 0.628, bodyR: 0.361,
+    face: [216, 276, 115], hands: [[96.5, 335], [330.5, 333.5]] },
+  { name: "수박",     radius: 80, score: 256, imgSize: 430, bodyY: 0.572, bodyR: 0.430,
+    face: [215, 264, 117], hands: [[81.5, 327], [343, 326.5]] },
 ];
 
 // 레벨마다 목표 점수(누적)와 달성 보상 코인
@@ -534,7 +544,7 @@ for (const key of ITEM_KEYS) {
   itemUI[key].buyBtn.addEventListener("click", () => buyItem(key));
 }
 
-// 창을 열 때 게임을 멈추고, 닫을 때 다시 움직이기
+// 창을 열 때 게임을 멈추고, 닫을 때 다시 움직이기 (상점과 커스텀 창이 함께 씀)
 function openModal(modal) {
   state.paused = true;
   Runner.stop(runner);
@@ -700,10 +710,25 @@ function shakeBox() {
 
 
 // ===================================================
-// 과일 그림
+// 12단계: 과일 커스텀 (사진, 손 색상)
 // ===================================================
+const HAND_COLORS = ["#ffffff", "#ffd9b8", "#c68642", "#8d8d8d", "#3b3b3b", "#f7a8b8", "#ffe066", "#8ecae6"];
+const DEFAULT_HAND = "#ffffff";   // 원본 이미지의 손 색
+const HAND_RADIUS = 28;           // 손 동그라미의 반지름 (원본 이미지의 px)
+const LINE_WIDTH = 8;             // 테두리 두께
+const LINE_COLOR = "#33201a";     // 과일 그림의 테두리 색
+const PHOTO_MAX = 600;            // 올린 사진은 이 크기(px)로 줄여서 보관
+const STORAGE_KEY = "nyang-watermelon-custom";
 
-// 과일마다 그림을 담아 두는 캔버스.
+// 사용자가 꾸민 내용 (과일마다 한 칸씩)
+// handColors: 손 색상, photos: null(고양이 그대로) 또는 { image, src, zoom, x, y }
+const custom = {
+  handColors: FRUITS.map(() => DEFAULT_HAND),
+  photos: FRUITS.map(() => null),
+};
+let selectedFruit = 0; // 커스텀 창에서 고른 과일
+
+// 과일마다 완성된 그림을 담아 두는 캔버스.
 // 상자 안의 과일(Matter.js)과 화면의 과일 그림이 모두 이 캔버스를 쓴다.
 const fruitCanvases = FRUITS.map((fruit, index) => {
   const canvas = document.createElement("canvas");
@@ -720,9 +745,70 @@ const fruitImages = FRUITS.map((fruit, index) => {
   return image;
 });
 
+// 세 겹을 쌓아 과일 그림 한 장 만들기: 원본 과일 → 사진 → 손
+function composeFruit(index) {
+  const { face: [faceX, faceY, faceR], hands } = FRUITS[index];
+  const canvas = fruitCanvases[index];
+  const ctx = canvas.getContext("2d");
+  const photo = custom.photos[index];
+  const handColor = custom.handColors[index];
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(fruitImages[index], 0, 0);
+  if (!photo && handColor === DEFAULT_HAND) return; // 꾸민 것이 없으면 원본 그대로
+
+  ctx.lineWidth = LINE_WIDTH;
+  ctx.strokeStyle = LINE_COLOR;
+
+  if (photo) {
+    const { width, height } = getPhotoSize(photo, index);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(faceX, faceY, faceR, 0, Math.PI * 2);
+    ctx.clip(); // 동그라미 안쪽에만 그려지게
+    ctx.drawImage(
+      photo.image,
+      faceX + photo.x * faceR - width / 2,
+      faceY + photo.y * faceR - height / 2,
+      width, height
+    );
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(faceX, faceY, faceR, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = handColor;
+  for (const [x, y] of hands) {
+    ctx.beginPath();
+    ctx.arc(x, y, HAND_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
+// 얼굴 동그라미를 빈틈없이 채우는 사진 크기 (zoom이 1이면 딱 맞는 크기)
+function getPhotoSize(photo, index) {
+  const faceR = FRUITS[index].face[2];
+  const { width, height } = photo.image;
+  const scale = ((faceR * 2) / Math.min(width, height)) * photo.zoom;
+  return { width: width * scale, height: height * scale };
+}
+
+// 사진을 옮겨도 동그라미에 빈 곳이 생기지 않게 제한 (x, y는 얼굴 반지름 = 1)
+function clampPhoto(photo, index) {
+  const faceR = FRUITS[index].face[2];
+  const { width, height } = getPhotoSize(photo, index);
+  const maxX = width / 2 / faceR - 1;
+  const maxY = height / 2 / faceR - 1;
+  photo.x = Math.max(-maxX, Math.min(maxX, photo.x));
+  photo.y = Math.max(-maxY, Math.min(maxY, photo.y));
+}
+
 // 화면의 캔버스(el)에 과일 그림을 선명하게 그리기
 function paintFruit(el, index) {
   const size = Math.round(el.clientWidth * (window.devicePixelRatio || 1));
+  if (size === 0) return; // 닫힌 창 안에 있어서 안 보이는 캔버스
   el.width = el.height = size;
   const ctx = el.getContext("2d");
   ctx.imageSmoothingQuality = "high";
@@ -731,18 +817,231 @@ function paintFruit(el, index) {
 
 const stageEls = [...document.querySelectorAll(".stage")];
 
-// 이미지를 불러오면 그 과일이 보이는 곳을 모두 그리기
+// 과일 하나를 다시 만들고, 그 과일이 보이는 곳을 모두 새로 그리기
 function redrawFruit(index) {
-  fruitCanvases[index].getContext("2d").drawImage(fruitImages[index], 0, 0);
+  if (!fruitImages[index].naturalWidth) return; // 아직 이미지를 못 불러옴
+  composeFruit(index);
   paintFruit(stageEls[index], index);
+  paintFruit(fruitButtons[index].firstElementChild, index);
   if (state.currentFruit === index) paintFruit(holdingEl, index);
   if (state.nextFruit === index) paintFruit(nextEl, index);
+  if (selectedFruit === index) paintFruit(previewEl, index);
+}
+
+function redrawAllFruits() {
+  FRUITS.forEach((_, index) => redrawFruit(index));
+}
+
+// ----- 커스텀 창 -----
+const customModal = document.querySelector("#custom-modal");
+const fruitList = document.querySelector("#custom-fruits");
+const previewEl = document.querySelector("#custom-preview");
+const photoInput = document.querySelector("#photo-input");
+const photoHint = document.querySelector("#photo-hint");
+const photoRemoveBtn = document.querySelector("#photo-remove");
+const photoAllBtn = document.querySelector("#photo-all");
+const zoomInput = document.querySelector("#photo-zoom");
+const handPalette = document.querySelector("#hand-palette");
+const handPicker = document.querySelector("#hand-picker");
+
+const fruitButtons = FRUITS.map((fruit, index) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.setAttribute("aria-label", fruit.name);
+  button.append(document.createElement("canvas"));
+  button.addEventListener("click", () => {
+    selectedFruit = index;
+    updateCustomModal();
+  });
+  fruitList.append(button);
+  return button;
+});
+
+const handButtons = HAND_COLORS.map((color) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.style.background = color;
+  button.setAttribute("aria-label", `손 색상 ${color}`);
+  button.addEventListener("click", () => setHandColor(color));
+  handPalette.insertBefore(button, handPicker.parentElement);
+  return button;
+});
+
+// 고른 과일과 색에 맞춰 창의 버튼 상태 바꾸기
+function updateCustomModal() {
+  const photo = custom.photos[selectedFruit];
+  const handColor = custom.handColors[selectedFruit];
+  fruitButtons.forEach((b, i) => b.setAttribute("aria-pressed", i === selectedFruit));
+  handButtons.forEach((b, i) => b.setAttribute("aria-pressed", HAND_COLORS[i] === handColor));
+  handPicker.value = handColor;
+  handPicker.parentElement.classList.toggle("selected", !HAND_COLORS.includes(handColor));
+  photoRemoveBtn.disabled = !photo;
+  zoomInput.disabled = !photo;
+  zoomInput.value = photo ? photo.zoom : 1;
+  photoHint.textContent = photo
+    ? "사진을 끌어서 얼굴 위치를 맞추세요"
+    : `${FRUITS[selectedFruit].name}에 넣을 사진을 올려 보세요`;
+  previewEl.classList.toggle("movable", Boolean(photo));
+  previewEl.setAttribute("aria-label", `${FRUITS[selectedFruit].name} 미리보기`);
+  paintFruit(previewEl, selectedFruit);
+}
+
+// 고른 과일의 손 색상만 바꾸기
+function setHandColor(color) {
+  custom.handColors[selectedFruit] = color;
+  redrawFruit(selectedFruit);
+  updateCustomModal();
+  saveCustom();
+}
+
+// 사진 올리기: 파일은 인터넷으로 보내지 않고 이 브라우저 안에서만 쓴다
+async function uploadPhoto(file) {
+  const index = selectedFruit;
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    showToast("열 수 없는 사진이에요");
+    return;
+  }
+  const scale = Math.min(1, PHOTO_MAX / Math.max(bitmap.width, bitmap.height));
+  const image = document.createElement("canvas");
+  image.width = Math.max(1, Math.round(bitmap.width * scale));
+  image.height = Math.max(1, Math.round(bitmap.height * scale));
+  const ctx = image.getContext("2d");
+  ctx.fillStyle = "#ffffff"; // 투명한 사진은 흰 배경으로
+  ctx.fillRect(0, 0, image.width, image.height);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(bitmap, 0, 0, image.width, image.height);
+  bitmap.close();
+
+  custom.photos[index] = { image, src: image.toDataURL("image/jpeg", 0.85), zoom: 1, x: 0, y: 0 };
+  redrawFruit(index);
+  updateCustomModal();
+  saveCustom();
+}
+
+document.querySelector("#photo-upload").addEventListener("click", () => photoInput.click());
+photoInput.addEventListener("change", () => {
+  if (photoInput.files[0]) uploadPhoto(photoInput.files[0]);
+  photoInput.value = ""; // 같은 사진을 다시 골라도 작동하게
+});
+
+photoRemoveBtn.addEventListener("click", () => {
+  custom.photos[selectedFruit] = null;
+  redrawFruit(selectedFruit);
+  updateCustomModal();
+  saveCustom();
+});
+
+// 고른 과일의 손 색상과 사진(크기, 위치 포함)을 모든 과일에 넣기
+// 고른 과일에 사진이 없으면 손 색상만 넣고, 다른 과일의 사진은 그대로 둔다
+photoAllBtn.addEventListener("click", () => {
+  const photo = custom.photos[selectedFruit];
+  const hasOther = custom.photos.some((p) => photo && p && p.src !== photo.src);
+  if (hasOther && !confirm("다른 과일에 넣은 사진이 이 사진으로 바뀌어요. 계속할까요?")) return;
+  if (photo) custom.photos = FRUITS.map(() => ({ ...photo }));
+  custom.handColors.fill(custom.handColors[selectedFruit]);
+  redrawAllFruits();
+  saveCustom();
+  showToast(photo ? "사진과 손 색상을 모두 적용했어요!" : "손 색상을 모두 적용했어요!");
+});
+
+// 사진 크기 조절
+zoomInput.addEventListener("input", () => {
+  const photo = custom.photos[selectedFruit];
+  photo.zoom = Number(zoomInput.value);
+  clampPhoto(photo, selectedFruit);
+  redrawFruit(selectedFruit);
+});
+zoomInput.addEventListener("change", saveCustom);
+
+// 미리보기에서 사진을 끌어 위치 맞추기
+let dragFrom = null;
+previewEl.addEventListener("pointerdown", (e) => {
+  if (!custom.photos[selectedFruit]) return;
+  dragFrom = { x: e.clientX, y: e.clientY };
+  previewEl.setPointerCapture(e.pointerId);
+});
+previewEl.addEventListener("pointermove", (e) => {
+  if (!dragFrom) return;
+  const photo = custom.photos[selectedFruit];
+  const { imgSize, face } = FRUITS[selectedFruit];
+  const unit = imgSize / previewEl.clientWidth / face[2]; // 화면 1px = 얼굴 반지름의 몇 배인지
+  photo.x += (e.clientX - dragFrom.x) * unit;
+  photo.y += (e.clientY - dragFrom.y) * unit;
+  dragFrom = { x: e.clientX, y: e.clientY };
+  clampPhoto(photo, selectedFruit);
+  redrawFruit(selectedFruit);
+});
+function endDrag() {
+  if (!dragFrom) return;
+  dragFrom = null;
+  saveCustom();
+}
+previewEl.addEventListener("pointerup", endDrag);
+previewEl.addEventListener("pointercancel", endDrag);
+
+// 직접 색 고르기
+handPicker.addEventListener("input", () => setHandColor(handPicker.value));
+
+// 모두 처음으로
+document.querySelector("#custom-reset").addEventListener("click", () => {
+  if (!confirm("모든 사진과 손 색상을 처음으로 되돌릴까요?")) return;
+  custom.photos.fill(null);
+  custom.handColors.fill(DEFAULT_HAND);
+  redrawAllFruits();
+  updateCustomModal();
+  saveCustom();
+});
+
+document.querySelector(".btn-custom").addEventListener("click", () => {
+  if (!isPlayable()) return;
+  openModal(customModal);
+  fruitButtons.forEach((b, i) => paintFruit(b.firstElementChild, i));
+  updateCustomModal();
+});
+document.querySelector("#custom-close").addEventListener("click", () => closeModal(customModal));
+
+// ----- 새로고침해도 유지되게 브라우저에 저장하기 -----
+function saveCustom() {
+  const photos = custom.photos.map((p) => p && { src: p.src, zoom: p.zoom, x: p.x, y: p.y });
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ handColors: custom.handColors, photos }));
+  } catch {
+    showToast("저장 공간이 없어 새로고침하면 사라져요");
+  }
+}
+
+function loadCustom() {
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+  } catch {
+    // 저장된 내용을 읽을 수 없으면 기본 고양이로 시작
+  }
+  if (!saved) return;
+  FRUITS.forEach((_, index) => {
+    // handColor는 손 색이 하나로 통일되어 있던 예전 저장 방식
+    const color = saved.handColors?.[index] ?? saved.handColor;
+    if (/^#[0-9a-f]{6}$/i.test(color)) custom.handColors[index] = color;
+
+    const photo = saved.photos?.[index];
+    if (!photo) return;
+    const image = new Image();
+    image.onload = () => {
+      custom.photos[index] = { ...photo, image };
+      redrawFruit(index);
+    };
+    image.src = photo.src;
+  });
 }
 
 
 // ===================================================
 // 게임 시작
 // ===================================================
+loadCustom();
 placeClaw();
 showHoldingFruit();
 showNextFruit();
