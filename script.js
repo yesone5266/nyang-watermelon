@@ -476,6 +476,7 @@ function endGame() {
   Runner.stop(runner);
   clearTimeout(nextFruitTimer);
   updateScreen();
+  clearSavedItems(); // 게임이 끝나면 아이템도 사라짐
 
   document.querySelector("#final-score").textContent = state.score;
   document.querySelector("#final-level").textContent = state.level;
@@ -570,6 +571,7 @@ function buyItem(key) {
   state.coins -= ITEMS[key].price;
   state.inventory[key] += 1;
   updateScreen();
+  saveItems();
 }
 
 document.querySelector(".btn-shop").addEventListener("click", openShop);
@@ -595,6 +597,7 @@ function useItem(key) {
   if (effects[key]()) {
     state.inventory[key] -= 1;
     updateScreen();
+    saveItems();
   }
 }
 
@@ -618,6 +621,7 @@ function hitWithHammer(clientX, clientY) {
   state.inventory.hammer -= 1;
   state.hammerMode = false;
   updateScreen();
+  saveItems();
 }
 
 // 타노스: 낮은 단계 과일부터 전체의 절반 없애기
@@ -706,6 +710,38 @@ function shakeBox() {
   }
   requestAnimationFrame(step);
   return true;
+}
+
+// ----- 새로고침해도 아이템이 유지되게 브라우저에 저장하기 -----
+const ITEM_STORAGE_KEY = "nyang-watermelon-items";
+
+function saveItems() {
+  try {
+    localStorage.setItem(ITEM_STORAGE_KEY, JSON.stringify(state.inventory));
+  } catch {
+    showToast("저장 공간이 없어 새로고침하면 사라져요");
+  }
+}
+
+function loadItems() {
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(ITEM_STORAGE_KEY));
+  } catch {
+    // 저장된 내용을 읽을 수 없으면 아이템 없이 시작
+  }
+  for (const key of ITEM_KEYS) {
+    const count = saved?.[key];
+    if (Number.isInteger(count) && count > 0) state.inventory[key] = count;
+  }
+}
+
+function clearSavedItems() {
+  try {
+    localStorage.removeItem(ITEM_STORAGE_KEY);
+  } catch {
+    // 저장 공간을 쓸 수 없는 브라우저면 지울 것도 없음
+  }
 }
 
 
@@ -1042,6 +1078,7 @@ function loadCustom() {
 // 게임 시작
 // ===================================================
 loadCustom();
+loadItems();
 placeClaw();
 showHoldingFruit();
 showNextFruit();
