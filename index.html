@@ -90,6 +90,19 @@
 
   </main>
 
+  <!-- 게임 오버 창 (처음엔 숨김) -->
+  <div class="modal" id="game-over" role="dialog" aria-modal="true" aria-labelledby="over-title">
+    <div class="modal-box card">
+      <h2 id="over-title">게임 오버</h2>
+      <p>최종 점수 <strong id="final-score">0</strong></p>
+      <p>도달한 레벨 <strong id="final-level">1</strong></p>
+      <button class="btn btn-modal" id="restart-btn" type="button">다시 하기</button>
+    </div>
+  </div>
+
+  <!-- 잠깐 나타나는 알림 -->
+  <div id="toast" role="status"></div>
+
   <!-- 물리 엔진 Matter.js (먼저 불러와야 함) -->
   <script src="https://cdn.jsdelivr.net/npm/matter-js@0.20.0/build/matter.min.js"></script>
   <!-- 우리 게임 코드 -->

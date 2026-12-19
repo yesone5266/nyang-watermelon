@@ -15,28 +15,49 @@ const DEBUG = false;
 // 게임 설정 (숫자를 바꾸고 싶으면 여기만 고치면 됨)
 // ===================================================
 const DROP_DELAY = 500;       // 떨어뜨린 뒤 다음 과일이 나올 때까지 (ms)
+const OVER_TIME = 2000;       // 선 위에 이만큼(ms) 머물면 게임 오버
+const NEW_FRUIT_TIME = 1000;  // 생긴 지 이만큼(ms)이 안 된 과일은 검사하지 않음
 const DROP_KINDS = 4;         // 집게에 나오는 과일 종류 (1~4단계)
 
 // 과일 8단계
 // radius : 상자 너비가 400px일 때의 물리 원 반지름
+// score  : 이 과일 두 개가 합쳐질 때 얻는 점수
 // imgSize: 원본 이미지 크기(px)
 // bodyY, bodyR: 이미지에서 꼭지·잎을 뺀 몸통의 중심 높이와 반지름 (이미지 크기 = 1)
 const FRUITS = [
-  { name: "체리",     radius: 15, imgSize: 361, bodyY: 0.630, bodyR: 0.407 },
-  { name: "딸기",     radius: 22, imgSize: 359, bodyY: 0.535, bodyR: 0.440 },
-  { name: "포도",     radius: 30, imgSize: 388, bodyY: 0.560, bodyR: 0.430 },
-  { name: "귤",       radius: 38, imgSize: 358, bodyY: 0.585, bodyR: 0.433 },
-  { name: "사과",     radius: 47, imgSize: 379, bodyY: 0.586, bodyR: 0.423 },
-  { name: "복숭아",   radius: 57, imgSize: 372, bodyY: 0.578, bodyR: 0.427 },
-  { name: "파인애플", radius: 68, imgSize: 429, bodyY: 0.628, bodyR: 0.361 },
-  { name: "수박",     radius: 80, imgSize: 430, bodyY: 0.572, bodyR: 0.430 },
+  { name: "체리",     radius: 15, score: 2,   imgSize: 361, bodyY: 0.630, bodyR: 0.407 },
+  { name: "딸기",     radius: 22, score: 4,   imgSize: 359, bodyY: 0.535, bodyR: 0.440 },
+  { name: "포도",     radius: 30, score: 8,   imgSize: 388, bodyY: 0.560, bodyR: 0.430 },
+  { name: "귤",       radius: 38, score: 16,  imgSize: 358, bodyY: 0.585, bodyR: 0.433 },
+  { name: "사과",     radius: 47, score: 32,  imgSize: 379, bodyY: 0.586, bodyR: 0.423 },
+  { name: "복숭아",   radius: 57, score: 64,  imgSize: 372, bodyY: 0.578, bodyR: 0.427 },
+  { name: "파인애플", radius: 68, score: 128, imgSize: 429, bodyY: 0.628, bodyR: 0.361 },
+  { name: "수박",     radius: 80, score: 256, imgSize: 430, bodyY: 0.572, bodyR: 0.430 },
 ];
+
+// 레벨마다 목표 점수(누적)와 달성 보상 코인
+const LEVELS = [
+  { target: 100,  reward: 30 },
+  { target: 300,  reward: 40 },
+  { target: 600,  reward: 50 },
+  { target: 1000, reward: 60 },
+  { target: 1500, reward: 80 },
+  { target: 2200, reward: 100 },
+  { target: 3000, reward: 120 },
+  { target: 4000, reward: 150 },
+];
+const EXTRA_TARGET = 1200; // 레벨 9부터는 목표 점수가 1200씩 늘어남
+const EXTRA_REWARD = 150;  // 레벨 9부터의 보상 코인
 
 // 게임의 현재 상태
 const state = {
+  score: 0,
+  level: 1,
+  coins: 0,
   currentFruit: randomFruit(), // 집게에 든 과일 (FRUITS 번호, 0부터 시작)
   nextFruit: randomFruit(),    // 다음에 나올 과일
   canDrop: true,               // 떨어뜨릴 수 있는지
+  gameOver: false,
 };
 
 
@@ -133,6 +154,11 @@ function getImagePath(index) {
   return `images/fruit${index + 1}.png`;
 }
 
+// 상자 안의 과일만 골라내기 (벽과 바닥은 fruitIndex가 없음)
+function getFruits() {
+  return Composite.allBodies(engine.world).filter((b) => b.fruitIndex !== undefined);
+}
+
 // 과일 물리 물체를 만들어 상자에 넣기
 function createFruitBody(x, y, index) {
   const scale = getImageSize(index) / FRUITS[index].imgSize;
@@ -147,6 +173,8 @@ function createFruitBody(x, y, index) {
   body.render.sprite.yOffset = FRUITS[index].bodyY;
 
   body.fruitIndex = index;                      // 몇 단계 과일인지
+  body.createdAt = engine.timing.timestamp;     // 생긴 시각 (게임 오버 검사에 사용)
+  body.overSince = null;                        // 선을 넘기 시작한 시각
   Composite.add(engine.world, body);
   return body;
 }
@@ -161,6 +189,11 @@ const holdingEl = document.querySelector(".holding");  // 집게에 매달린 �
 
 let clawX = WIDTH / 2;     // 집게의 현재 x 위치 (처음엔 상자 가운데)
 let isPressing = false;    // 지금 누르고 있는 중인지
+
+// 상자를 조작할 수 있는 상태인지
+function isPlayable() {
+  return !state.gameOver;
+}
 
 // 과일이 상자 밖으로 못 나가게 x를 제한 (과일 반지름만큼 안쪽에서 멈춤)
 function clampX(x, index) {
@@ -185,6 +218,7 @@ function toBoxPoint(clientX, clientY) {
 
 // 집게를 옮기는 함수
 function moveClaw(clientX) {
+  if (!isPlayable()) return;
   clawX = toBoxPoint(clientX, 0).x;
   placeClaw();
 }
@@ -221,7 +255,7 @@ playArea.addEventListener("pointercancel", () => {
 // 5단계: 과일 떨어뜨리기
 // ===================================================
 function dropFruit() {
-  if (!state.canDrop) return;
+  if (!isPlayable() || !state.canDrop) return;
   state.canDrop = false;
 
   // 집게 과일의 몸통 중심을 상자 기준 좌표로 바꾸기
@@ -243,6 +277,7 @@ function dropFruit() {
 // ===================================================
 const nextEl = document.querySelector("#next-fruit");
 const nextName = document.querySelector("#next-name");
+let nextFruitTimer = null;
 
 // 집게에 든 과일 보여 주기
 function showHoldingFruit() {
@@ -269,7 +304,7 @@ function prepareNextFruit() {
   state.nextFruit = randomFruit();
   showNextFruit();
 
-  setTimeout(() => {
+  nextFruitTimer = setTimeout(() => {
     placeClaw(); // 과일 크기가 바뀌었으니 벽 안쪽으로 다시 제한
     showHoldingFruit();
     state.canDrop = true;
@@ -306,7 +341,120 @@ function mergeFruits(bodyA, bodyB) {
     const safeY = Math.min(HEIGHT - r, y);
     createFruitBody(clampX(x, index + 1), safeY, index + 1);
   }
+  addScore(FRUITS[index].score);
 }
+
+
+// ===================================================
+// 8단계: 점수, 레벨, 코인
+// ===================================================
+const levelEl = document.querySelector("#level");
+const targetEl = document.querySelector("#target");
+const scoreEl = document.querySelector("#score");
+const coinEl = document.querySelector("#coin");
+
+function getTarget(level) {
+  if (level <= LEVELS.length) return LEVELS[level - 1].target;
+  return LEVELS[LEVELS.length - 1].target + EXTRA_TARGET * (level - LEVELS.length);
+}
+
+function getReward(level) {
+  return level <= LEVELS.length ? LEVELS[level - 1].reward : EXTRA_REWARD;
+}
+
+function addScore(amount) {
+  state.score += amount;
+  // 한 번에 목표를 두 개 넘을 수도 있어서 if가 아니라 while
+  while (state.score >= getTarget(state.level)) {
+    const reward = getReward(state.level);
+    state.coins += reward;
+    state.level += 1;
+    showToast(`레벨 ${state.level}! 코인 +${reward}`);
+  }
+  updateScreen();
+}
+
+// state 값을 화면에 반영하기
+function updateScreen() {
+  levelEl.textContent = state.level;
+  targetEl.textContent = getTarget(state.level);
+  scoreEl.textContent = state.score;
+  coinEl.textContent = state.coins;
+}
+
+// 잠깐 나타났다 사라지는 알림
+const toast = document.querySelector("#toast");
+let toastTimer = null;
+
+function showToast(message) {
+  toast.textContent = message;
+  toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("show"), 1600);
+}
+
+
+// ===================================================
+// 9단계: 게임 오버와 다시 하기
+// ===================================================
+const gameOverModal = document.querySelector("#game-over");
+
+// 게임 오버 선의 위치는 화면에 그려진 점선에서 그대로 읽어 온다
+const DEAD_LINE = document.querySelector(".dead-line").offsetTop;
+
+// 물리 계산이 한 번 끝날 때마다 선을 넘은 과일이 있는지 확인
+// 시간은 물리 엔진의 시계로 잰다.
+Events.on(engine, "afterUpdate", () => {
+  if (state.gameOver) return;
+  const now = engine.timing.timestamp;
+
+  for (const body of getFruits()) {
+    const top = body.position.y - getRadius(body.fruitIndex);
+    const isNew = now - body.createdAt < NEW_FRUIT_TIME;
+
+    if (isNew || top >= DEAD_LINE) {
+      body.overSince = null;
+    } else if (body.overSince === null) {
+      body.overSince = now;
+    } else if (now - body.overSince >= OVER_TIME) {
+      endGame();
+      return;
+    }
+  }
+});
+
+function endGame() {
+  state.gameOver = true;
+  state.canDrop = false;
+  Runner.stop(runner);
+  clearTimeout(nextFruitTimer);
+  updateScreen();
+
+  document.querySelector("#final-score").textContent = state.score;
+  document.querySelector("#final-level").textContent = state.level;
+  gameOverModal.classList.add("open");
+}
+
+function resetGame() {
+  Composite.remove(engine.world, getFruits());
+
+  state.score = 0;
+  state.level = 1;
+  state.coins = 0;
+  state.currentFruit = randomFruit();
+  state.nextFruit = randomFruit();
+  state.canDrop = true;
+  state.gameOver = false;
+
+  gameOverModal.classList.remove("open");
+  placeClaw();
+  showHoldingFruit();
+  showNextFruit();
+  updateScreen();
+  Runner.run(runner, engine);
+}
+
+document.querySelector("#restart-btn").addEventListener("click", resetGame);
 
 
 // ===================================================
@@ -356,3 +504,4 @@ function redrawFruit(index) {
 placeClaw();
 showHoldingFruit();
 showNextFruit();
+updateScreen();
