@@ -5,7 +5,7 @@ console.log("script.js 연결 성공!");
 console.log("Matter.js 버전:", Matter.version);
 
 // Matter.js에서 자주 쓰는 도구들을 짧은 이름으로 꺼내 두기
-const { Engine, Render, Runner, Bodies, Composite } = Matter;
+const { Engine, Render, Runner, Bodies, Composite, Events } = Matter;
 
 // 테스트용 설정 (true로 두면 벽 위치를 눈으로 확인할 수 있음)
 const DEBUG = false;
@@ -14,6 +14,7 @@ const DEBUG = false;
 // ===================================================
 // 게임 설정 (숫자를 바꾸고 싶으면 여기만 고치면 됨)
 // ===================================================
+const DROP_DELAY = 500;       // 떨어뜨린 뒤 다음 과일이 나올 때까지 (ms)
 const DROP_KINDS = 4;         // 집게에 나오는 과일 종류 (1~4단계)
 
 // 과일 8단계
@@ -34,6 +35,8 @@ const FRUITS = [
 // 게임의 현재 상태
 const state = {
   currentFruit: randomFruit(), // 집게에 든 과일 (FRUITS 번호, 0부터 시작)
+  nextFruit: randomFruit(),    // 다음에 나올 과일
+  canDrop: true,               // 떨어뜨릴 수 있는지
 };
 
 
@@ -130,6 +133,25 @@ function getImagePath(index) {
   return `images/fruit${index + 1}.png`;
 }
 
+// 과일 물리 물체를 만들어 상자에 넣기
+function createFruitBody(x, y, index) {
+  const scale = getImageSize(index) / FRUITS[index].imgSize;
+  const body = Bodies.circle(x, y, getRadius(index), {
+    restitution: 0.3,  // 살짝만 튀게
+    friction: 0.2,
+    render: {
+      sprite: { texture: getImagePath(index), xScale: scale, yScale: scale },
+    },
+  });
+  // 이미지의 '몸통 중심'이 물리 원의 중심에 오게 맞추기
+  body.render.sprite.yOffset = FRUITS[index].bodyY;
+
+  body.fruitIndex = index;                      // 몇 단계 과일인지
+  Composite.add(engine.world, body);
+  return body;
+}
+
+
 // ===================================================
 // 4단계: 집게 좌우 이동
 // ===================================================
@@ -182,9 +204,11 @@ playArea.addEventListener("pointermove", (e) => {
   }
 });
 
-// 뗄 때
+// 뗄 때: 과일 떨어뜨리기
 playArea.addEventListener("pointerup", () => {
+  if (!isPressing) return;
   isPressing = false;
+  dropFruit();
 });
 
 // 전화가 오는 등 터치가 중간에 끊겼을 때
@@ -192,6 +216,33 @@ playArea.addEventListener("pointercancel", () => {
   isPressing = false;
 });
 
+
+// ===================================================
+// 5단계: 과일 떨어뜨리기
+// ===================================================
+function dropFruit() {
+  if (!state.canDrop) return;
+  state.canDrop = false;
+
+  // 집게 과일의 몸통 중심을 상자 기준 좌표로 바꾸기
+  const index = state.currentFruit;
+  const imgRect = holdingEl.getBoundingClientRect();
+  const centerY = toBoxPoint(0, imgRect.top + imgRect.height / 2).y;
+  const y = centerY + (FRUITS[index].bodyY - 0.5) * getImageSize(index);
+
+  // 같은 위치에 물리 물체를 만들고, 집게 과일 그림은 숨기기
+  createFruitBody(clawX, y, index);
+  holdingEl.style.visibility = "hidden";
+
+  prepareNextFruit();
+}
+
+
+// ===================================================
+// 6단계: 다음 과일 준비
+// ===================================================
+const nextEl = document.querySelector("#next-fruit");
+const nextName = document.querySelector("#next-name");
 
 // 집게에 든 과일 보여 주기
 function showHoldingFruit() {
@@ -203,6 +254,60 @@ function showHoldingFruit() {
   paintFruit(holdingEl, index);
   holdingEl.style.visibility = "visible";
 }
+
+// 다음 과일 미리보기
+function showNextFruit() {
+  const fruit = FRUITS[state.nextFruit];
+  nextEl.setAttribute("aria-label", `다음 과일: ${fruit.name}`);
+  paintFruit(nextEl, state.nextFruit);
+  nextName.textContent = fruit.name;
+}
+
+// 다음 과일을 집게로 옮기고, 0.5초 뒤에 보여 주기
+function prepareNextFruit() {
+  state.currentFruit = state.nextFruit;
+  state.nextFruit = randomFruit();
+  showNextFruit();
+
+  setTimeout(() => {
+    placeClaw(); // 과일 크기가 바뀌었으니 벽 안쪽으로 다시 제한
+    showHoldingFruit();
+    state.canDrop = true;
+  }, DROP_DELAY);
+}
+
+
+// ===================================================
+// 7단계: 같은 과일 합치기
+// ===================================================
+Events.on(engine, "collisionStart", (event) => {
+  for (const { bodyA, bodyB } of event.pairs) {
+    if (bodyA.fruitIndex === undefined || bodyB.fruitIndex === undefined) continue; // 벽, 바닥
+    if (bodyA.fruitIndex !== bodyB.fruitIndex) continue;  // 다른 과일
+    if (bodyA.isMerging || bodyB.isMerging) continue;     // 이미 합쳐지는 중
+    mergeFruits(bodyA, bodyB);
+  }
+});
+
+function mergeFruits(bodyA, bodyB) {
+  // 한 과일이 두 번 합쳐지지 않게 표시
+  bodyA.isMerging = true;
+  bodyB.isMerging = true;
+
+  const index = bodyA.fruitIndex;
+  const x = (bodyA.position.x + bodyB.position.x) / 2;
+  const y = (bodyA.position.y + bodyB.position.y) / 2;
+  Composite.remove(engine.world, [bodyA, bodyB]);
+
+  // 수박끼리 합쳐지면 다음 단계가 없으므로 둘 다 사라짐
+  if (index < FRUITS.length - 1) {
+    // 커진 과일이 바닥에 박히지 않게 상자 안쪽에 만든다
+    const r = getRadius(index + 1);
+    const safeY = Math.min(HEIGHT - r, y);
+    createFruitBody(clampX(x, index + 1), safeY, index + 1);
+  }
+}
+
 
 // ===================================================
 // 과일 그림
@@ -241,6 +346,7 @@ function redrawFruit(index) {
   fruitCanvases[index].getContext("2d").drawImage(fruitImages[index], 0, 0);
   paintFruit(stageEls[index], index);
   if (state.currentFruit === index) paintFruit(holdingEl, index);
+  if (state.nextFruit === index) paintFruit(nextEl, index);
 }
 
 
@@ -249,3 +355,4 @@ function redrawFruit(index) {
 // ===================================================
 placeClaw();
 showHoldingFruit();
+showNextFruit();
