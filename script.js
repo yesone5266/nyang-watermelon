@@ -5,7 +5,7 @@ console.log("script.js 연결 성공!");
 console.log("Matter.js 버전:", Matter.version);
 
 // Matter.js에서 자주 쓰는 도구들을 짧은 이름으로 꺼내 두기
-const { Engine, Render, Runner, Bodies, Composite, Events } = Matter;
+const { Engine, Render, Runner, Bodies, Body, Composite, Events, Query } = Matter;
 
 // 테스트용 설정 (true로 두면 벽 위치를 눈으로 확인할 수 있음)
 const DEBUG = false;
@@ -49,6 +49,20 @@ const LEVELS = [
 const EXTRA_TARGET = 1200; // 레벨 9부터는 목표 점수가 1200씩 늘어남
 const EXTRA_REWARD = 150;  // 레벨 9부터의 보상 코인
 
+// 상점 아이템
+const ITEMS = {
+  randomBox: { name: "랜덤박스", price: 20,  desc: "집게에 든 과일을 무작위로 다시 뽑아요" },
+  nmixx:     { name: "엔믹스",   price: 100, desc: "상자를 흔들어 과일을 섞어요" },
+  hammer:    { name: "망치",     price: 30,  desc: "클릭한 과일 하나를 없애요" },
+  thanos:    { name: "타노스",   price: 200, desc: "낮은 단계부터 과일 절반을 없애요" },
+};
+const ITEM_KEYS = Object.keys(ITEMS);
+
+// 엔믹스(상자 흔들기) 설정
+const SHAKE_ANGLE = 90;    // 최대 기울기 (도)
+const SHAKE_PERIOD = 2000; // 좌우로 한 번 왕복하는 시간 (ms)
+const SHAKE_TIME = 4000;   // 전체 흔드는 시간 (ms)
+
 // 게임의 현재 상태
 const state = {
   score: 0,
@@ -58,6 +72,11 @@ const state = {
   nextFruit: randomFruit(),    // 다음에 나올 과일
   canDrop: true,               // 떨어뜨릴 수 있는지
   gameOver: false,
+  paused: false,               // 상점이 열려 멈춘 상태인지
+  shaking: false,              // 상자가 흔들리는 중인지
+  hammerMode: false,           // 망치로 없앨 과일을 고르는 중인지
+  safeUntil: 0,                // 이 시각까지는 게임 오버 검사를 쉼
+  inventory: { randomBox: 0, nmixx: 0, hammer: 0, thanos: 0 },
 };
 
 
@@ -192,7 +211,7 @@ let isPressing = false;    // 지금 누르고 있는 중인지
 
 // 상자를 조작할 수 있는 상태인지
 function isPlayable() {
-  return !state.gameOver;
+  return !state.gameOver && !state.paused && !state.shaking;
 }
 
 // 과일이 상자 밖으로 못 나가게 x를 제한 (과일 반지름만큼 안쪽에서 멈춤)
@@ -218,7 +237,7 @@ function toBoxPoint(clientX, clientY) {
 
 // 집게를 옮기는 함수
 function moveClaw(clientX) {
-  if (!isPlayable()) return;
+  if (!isPlayable() || state.hammerMode) return;
   clawX = toBoxPoint(clientX, 0).x;
   placeClaw();
 }
@@ -238,11 +257,15 @@ playArea.addEventListener("pointermove", (e) => {
   }
 });
 
-// 뗄 때: 과일 떨어뜨리기
-playArea.addEventListener("pointerup", () => {
+// 뗄 때: 과일 떨어뜨리기 (망치 모드면 과일 없애기)
+playArea.addEventListener("pointerup", (e) => {
   if (!isPressing) return;
   isPressing = false;
-  dropFruit();
+  if (state.hammerMode) {
+    hitWithHammer(e.clientX, e.clientY);
+  } else {
+    dropFruit();
+  }
 });
 
 // 전화가 오는 등 터치가 중간에 끊겼을 때
@@ -336,9 +359,9 @@ function mergeFruits(bodyA, bodyB) {
 
   // 수박끼리 합쳐지면 다음 단계가 없으므로 둘 다 사라짐
   if (index < FRUITS.length - 1) {
-    // 커진 과일이 바닥에 박히지 않게 상자 안쪽에 만든다
+    // 커진 과일이 바닥이나 뚜껑에 박히지 않게 상자 안쪽에 만든다
     const r = getRadius(index + 1);
-    const safeY = Math.min(HEIGHT - r, y);
+    const safeY = Math.min(HEIGHT - r, state.shaking ? Math.max(r, y) : y);
     createFruitBody(clampX(x, index + 1), safeY, index + 1);
   }
   addScore(FRUITS[index].score);
@@ -380,6 +403,18 @@ function updateScreen() {
   targetEl.textContent = getTarget(state.level);
   scoreEl.textContent = state.score;
   coinEl.textContent = state.coins;
+  shopCoins.textContent = state.coins;
+
+  for (const key of ITEM_KEYS) {
+    const count = state.inventory[key];
+    const ui = itemUI[key];
+    ui.count.textContent = `×${count}`;
+    ui.owned.textContent = `보유 ${count}`;
+    ui.useBtn.disabled = count === 0;
+    ui.buyBtn.disabled = state.coins < ITEMS[key].price;
+  }
+  itemUI.hammer.useBtn.textContent = state.hammerMode ? "취소" : "사용";
+  playArea.classList.toggle("hammer-mode", state.hammerMode);
 }
 
 // 잠깐 나타났다 사라지는 알림
@@ -403,16 +438,17 @@ const gameOverModal = document.querySelector("#game-over");
 const DEAD_LINE = document.querySelector(".dead-line").offsetTop;
 
 // 물리 계산이 한 번 끝날 때마다 선을 넘은 과일이 있는지 확인
-// 시간은 물리 엔진의 시계로 잰다.
+// 시간은 물리 엔진의 시계로 잰다. 상점을 열어 게임이 멈추면 이 시계도 함께 멈춘다.
 Events.on(engine, "afterUpdate", () => {
   if (state.gameOver) return;
   const now = engine.timing.timestamp;
+  const isSafe = state.shaking || now < state.safeUntil;
 
   for (const body of getFruits()) {
     const top = body.position.y - getRadius(body.fruitIndex);
     const isNew = now - body.createdAt < NEW_FRUIT_TIME;
 
-    if (isNew || top >= DEAD_LINE) {
+    if (isSafe || isNew || top >= DEAD_LINE) {
       body.overSince = null;
     } else if (body.overSince === null) {
       body.overSince = now;
@@ -426,6 +462,7 @@ Events.on(engine, "afterUpdate", () => {
 function endGame() {
   state.gameOver = true;
   state.canDrop = false;
+  state.hammerMode = false;
   Runner.stop(runner);
   clearTimeout(nextFruitTimer);
   updateScreen();
@@ -445,6 +482,7 @@ function resetGame() {
   state.nextFruit = randomFruit();
   state.canDrop = true;
   state.gameOver = false;
+  for (const key of ITEM_KEYS) state.inventory[key] = 0;
 
   gameOverModal.classList.remove("open");
   placeClaw();
@@ -455,6 +493,210 @@ function resetGame() {
 }
 
 document.querySelector("#restart-btn").addEventListener("click", resetGame);
+
+
+// ===================================================
+// 10단계: 상점 (여는 동안 게임은 멈춤)
+// ===================================================
+const shopModal = document.querySelector("#shop-modal");
+const shopCoins = document.querySelector("#shop-coins");
+const shopList = document.querySelector("#shop-list");
+const inventoryList = document.querySelector("#inventory-list");
+
+// 아이템마다 '보유 목록'과 '상점 목록'의 줄을 한 번만 만들어 둔다.
+// (점수가 오를 때마다 새로 만들면, 누르는 도중에 버튼이 바뀌어 클릭이 사라질 수 있음)
+const itemUI = {};
+for (const key of ITEM_KEYS) {
+  const item = ITEMS[key];
+
+  const ownedRow = document.createElement("li");
+  ownedRow.innerHTML = `
+    <span>${item.name} <span class="item-count"></span></span>
+    <button class="btn btn-small" type="button" aria-label="${item.name} 사용">사용</button>`;
+  inventoryList.append(ownedRow);
+
+  const shopRow = document.createElement("li");
+  shopRow.innerHTML = `
+    <div>
+      <p class="shop-name">${item.name} <span class="item-count"></span></p>
+      <p class="shop-desc">${item.desc}</p>
+    </div>
+    <button class="btn btn-small" type="button" aria-label="${item.name} 구매">🪙 ${item.price}</button>`;
+  shopList.append(shopRow);
+
+  itemUI[key] = {
+    count: ownedRow.querySelector(".item-count"),
+    useBtn: ownedRow.querySelector("button"),
+    owned: shopRow.querySelector(".item-count"),
+    buyBtn: shopRow.querySelector("button"),
+  };
+  itemUI[key].useBtn.addEventListener("click", () => useItem(key));
+  itemUI[key].buyBtn.addEventListener("click", () => buyItem(key));
+}
+
+// 창을 열 때 게임을 멈추고, 닫을 때 다시 움직이기
+function openModal(modal) {
+  state.paused = true;
+  Runner.stop(runner);
+  modal.classList.add("open");
+}
+
+function closeModal(modal) {
+  modal.classList.remove("open");
+  state.paused = false;
+  Runner.run(runner, engine);
+}
+
+function openShop() {
+  if (isPlayable()) openModal(shopModal);
+}
+
+function closeShop() {
+  closeModal(shopModal);
+}
+
+function buyItem(key) {
+  if (state.coins < ITEMS[key].price) return;
+  state.coins -= ITEMS[key].price;
+  state.inventory[key] += 1;
+  updateScreen();
+}
+
+document.querySelector(".btn-shop").addEventListener("click", openShop);
+document.querySelector("#shop-close").addEventListener("click", closeShop);
+
+
+// ===================================================
+// 11단계: 아이템 사용
+// ===================================================
+function useItem(key) {
+  if (!isPlayable() || state.inventory[key] === 0) return;
+
+  // 망치는 과일을 실제로 없앴을 때 개수가 줄어든다 (다시 누르면 취소)
+  if (key === "hammer") {
+    state.hammerMode = !state.hammerMode;
+    if (state.hammerMode) showToast("없앨 과일을 클릭하세요!");
+    updateScreen();
+    return;
+  }
+
+  // 효과가 실제로 적용됐을 때만 개수를 줄인다
+  const effects = { randomBox: changeHoldingFruit, nmixx: shakeBox, thanos: removeHalf };
+  if (effects[key]()) {
+    state.inventory[key] -= 1;
+    updateScreen();
+  }
+}
+
+// 랜덤박스: 집게에 든 과일을 다시 뽑기
+// 집게에 나올 수 있는 과일이 모두 같은 확률이라, 지금과 같은 과일이 또 나올 수도 있다
+function changeHoldingFruit() {
+  if (!state.canDrop) return false; // 집게가 비어 있음
+  state.currentFruit = randomFruit();
+  placeClaw();
+  showHoldingFruit();
+  showToast(`랜덤박스 결과: ${FRUITS[state.currentFruit].name}!`);
+  return true;
+}
+
+// 망치: 클릭한 과일 하나 없애기 (점수 없음)
+function hitWithHammer(clientX, clientY) {
+  if (!isPlayable()) return;
+  const [target] = Query.point(getFruits(), toBoxPoint(clientX, clientY));
+  if (!target) return; // 빈 곳을 클릭하면 망치 모드 유지
+  Composite.remove(engine.world, target);
+  state.inventory.hammer -= 1;
+  state.hammerMode = false;
+  updateScreen();
+}
+
+// 타노스: 낮은 단계 과일부터 전체의 절반 없애기
+function removeHalf() {
+  const fruits = getFruits().sort((a, b) => a.fruitIndex - b.fruitIndex);
+  if (fruits.length < 2) {
+    showToast("과일이 2개 이상 있어야 해요");
+    return false;
+  }
+  Composite.remove(engine.world, fruits.slice(0, Math.floor(fruits.length / 2)));
+  return true;
+}
+
+// 상자를 기울이기: 보이는 상자는 CSS로 돌리고, 물리는 중력 방향을 돌린다
+function setTilt(deg) {
+  const rad = (deg * Math.PI) / 180;
+  engine.gravity.x = Math.sin(rad);
+  engine.gravity.y = Math.cos(rad);
+
+  if (deg === 0) {
+    box.style.transform = "";
+    return;
+  }
+  // 기울어진 상자가 화면보다 넓으면(휴대폰) 화면에 맞게 잠깐 줄인다
+  const tiltedWidth =
+    (box.offsetWidth + 20) * Math.abs(Math.cos(rad)) + box.offsetHeight * Math.abs(Math.sin(rad));
+  const fit = Math.min(1, document.documentElement.clientWidth / tiltedWidth);
+  box.style.transform = `rotate(${deg}deg) scale(${fit})`;
+}
+
+// 상자 위쪽을 막는 뚜껑 (엔믹스를 쓰는 동안에만 넣는다)
+const lid = Bodies.rectangle(WIDTH / 2, -WALL / 2, WIDTH + WALL * 2, WALL, wallStyle);
+
+// 과일을 상자 안쪽으로 옮기기
+function putInside(body) {
+  const r = getRadius(body.fruitIndex);
+  Body.setPosition(body, {
+    x: clampX(body.position.x, body.fruitIndex),
+    y: Math.max(r, Math.min(HEIGHT - r, body.position.y)),
+  });
+}
+
+function closeLid() {
+  // 위로 삐져나온 과일은 먼저 상자 안으로 넣는다 (뚜껑 밖에 갇히지 않게)
+  for (const body of getFruits()) {
+    if (body.position.y < getRadius(body.fruitIndex)) putInside(body);
+  }
+  Composite.add(engine.world, lid);
+  box.classList.add("closed");
+}
+
+function openLid() {
+  Composite.remove(engine.world, lid);
+  box.classList.remove("closed");
+}
+
+// 흔드는 동안 큰 과일에 눌려 벽을 뚫고 나간 과일이 있으면 바로 되돌리기
+Events.on(engine, "afterUpdate", () => {
+  if (!state.shaking) return;
+  for (const body of getFruits()) {
+    const { x, y } = body.position;
+    if (x < 0 || x > WIDTH || y < 0 || y > HEIGHT) putInside(body);
+  }
+});
+
+// 엔믹스: 뚜껑을 닫고 상자를 좌우로 크게 기울여 섞기
+// (state.shaking이 true인 동안에는 게임 오버 검사도 쉰다)
+function shakeBox() {
+  state.shaking = true;
+  state.hammerMode = false;
+  closeLid();
+  const start = engine.timing.timestamp;
+
+  function step() {
+    const t = engine.timing.timestamp - start;
+    if (t >= SHAKE_TIME) {
+      setTilt(0);
+      openLid();
+      state.shaking = false;
+      state.safeUntil = engine.timing.timestamp + 1000; // 1초 동안 게임 오버 검사 더 쉬기
+      return;
+    }
+    // sin으로 좌우 왕복하면서 점점 약해지게
+    setTilt(SHAKE_ANGLE * Math.sin((2 * Math.PI * t) / SHAKE_PERIOD) * (1 - t / SHAKE_TIME));
+    requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+  return true;
+}
 
 
 // ===================================================

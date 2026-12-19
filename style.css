@@ -379,7 +379,34 @@ strong { font-weight: 400; }
   align-items: center;
   margin-top: 8px;
 }
-/* ===== 게임 오버 창 ===== */
+.item-count { color: var(--primary); }
+
+.btn-small {
+  flex-shrink: 0;
+  background: var(--accent);
+  color: var(--white);
+  border-width: 2px;
+  border-radius: 999px;
+  box-shadow: 0 3px 0 rgba(59, 2, 2, 0.85);
+  padding: 3px 12px;
+  font-size: 1rem;
+}
+.btn:disabled {
+  background: #cfcaca;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* 엔믹스를 쓰는 동안: 초록색 바가 뚜껑이 되고, 상자가 다른 카드보다 위에 보인다 */
+.box.closed { position: relative; z-index: 5; }
+.closed .box-lid { background: var(--accent); border-bottom: var(--outline); }
+
+/* 망치 모드: 없앨 과일을 고르는 중 */
+.hammer-mode { cursor: crosshair; }
+.hammer-mode .box-body { background: var(--primary-light); }
+
+/* ===== 상점 / 게임 오버 창 ===== */
 .modal {
   display: none;
   position: fixed;
@@ -417,6 +444,28 @@ strong { font-weight: 400; }
   padding: 8px 36px;
   font-size: 1.3rem;
 }
+.shop-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+#shop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#shop-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  text-align: left;
+  background: var(--secondary-light);
+  border-radius: 14px;
+}
+.shop-desc { font-size: 0.95rem; opacity: 0.8; }
+#shop-list .item-count { font-size: 0.95rem; }
 ul { list-style: none; }
 
 /* ===== 알림 ===== */

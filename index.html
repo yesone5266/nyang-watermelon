@@ -90,6 +90,18 @@
 
   </main>
 
+  <!-- 상점 창 (처음엔 숨김) -->
+  <div class="modal" id="shop-modal" role="dialog" aria-modal="true" aria-labelledby="shop-title">
+    <div class="modal-box card">
+      <div class="shop-header">
+        <h2 id="shop-title">🛒 상점</h2>
+        <p>🪙 <strong id="shop-coins">0</strong></p>
+      </div>
+      <ul id="shop-list"></ul>
+      <button class="btn btn-modal" id="shop-close" type="button">닫기</button>
+    </div>
+  </div>
+
   <!-- 게임 오버 창 (처음엔 숨김) -->
   <div class="modal" id="game-over" role="dialog" aria-modal="true" aria-labelledby="over-title">
     <div class="modal-box card">
