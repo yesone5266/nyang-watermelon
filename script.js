@@ -61,10 +61,10 @@ const EXTRA_REWARD = 150;  // 레벨 9부터의 보상 코인
 
 // 상점 아이템
 const ITEMS = {
-  randomBox: { name: "랜덤박스", price: 20,  desc: "집게에 든 과일을 무작위로 다시 뽑아요" },
-  nmixx:     { name: "엔믹스",   price: 100, desc: "상자를 흔들어 과일을 섞어요" },
-  hammer:    { name: "망치",     price: 30,  desc: "클릭한 과일 하나를 없애요" },
-  thanos:    { name: "타노스",   price: 200, desc: "낮은 단계부터 과일 절반을 없애요" },
+  randomBox: { icon: "🎁", name: "랜덤박스", price: 20,  desc: "집게에 든 과일을 무작위로 다시 뽑아요" },
+  nmixx:     { icon: "🌀", name: "엔믹스",   price: 100, desc: "상자를 흔들어 과일을 섞어요" },
+  hammer:    { icon: "🔨", name: "망치",     price: 30,  desc: "클릭한 과일 하나를 없애요" },
+  thanos:    { icon: "✨", name: "타노스",   price: 200, desc: "낮은 단계부터 과일 절반을 없애요" },
 };
 const ITEM_KEYS = Object.keys(ITEMS);
 
@@ -98,7 +98,7 @@ const state = {
 const box = document.querySelector(".box");
 const boxBody = document.querySelector(".box-body");
 
-// 상자의 실제 크기 (화면 크기에 따라 달라짐)
+// 상자의 원래 크기 (화면 크기와 상관없이 항상 같음)
 const WIDTH = boxBody.clientWidth;
 const HEIGHT = boxBody.clientHeight;
 
@@ -236,12 +236,28 @@ function placeClaw() {
   dropper.style.transform = `translateX(${clawX - WIDTH / 2}px)`;
 }
 
-// 화면 기준 위치 → 상자 기준 위치로 바꾸기
+// 집게, 과일, 상자를 원래 크기로 만든 뒤 한 덩어리로 줄여서 보여 준다.
+// 비율 하나를 똑같이 쓰기 때문에 어떤 화면에서도 서로의 크기 비율이 그대로다.
+const machine = document.querySelector(".machine");
+const phoneScreen = window.matchMedia("(max-width: 760px)"); // style.css의 휴대폰 화면 기준과 같은 값
+let viewScale = 1; // 지금 화면에 보이는 비율 (1 = 원래 크기)
+
+function fitMachine() {
+  viewScale = phoneScreen.matches
+    ? Math.min(1, playArea.clientWidth / machine.offsetWidth, playArea.clientHeight / machine.offsetHeight)
+    : Math.min(1, playArea.clientWidth / box.offsetWidth, (window.innerHeight * 0.6) / boxBody.offsetHeight); // 노트북: 상자 높이가 화면의 60%를 넘지 않게
+  machine.style.setProperty("--fit", viewScale);
+}
+// 창 크기가 바뀌거나 주소창이 나타나고 사라지면 다시 맞추기
+new ResizeObserver(fitMachine).observe(playArea);
+window.addEventListener("resize", fitMachine);
+
+// 화면 기준 위치 → 상자 기준 위치로 바꾸기 (줄어든 만큼 다시 늘려서 계산)
 function toBoxPoint(clientX, clientY) {
   const rect = boxBody.getBoundingClientRect();
   return {
-    x: clientX - rect.left - boxBody.clientLeft,   // clientLeft = 상자 테두리 두께
-    y: clientY - rect.top - boxBody.clientTop,
+    x: (clientX - rect.left) / viewScale - boxBody.clientLeft,   // clientLeft = 상자 테두리 두께
+    y: (clientY - rect.top) / viewScale - boxBody.clientTop,
   };
 }
 
@@ -421,8 +437,10 @@ function updateScreen() {
     ui.count.textContent = `×${count}`;
     ui.owned.textContent = `보유 ${count}`;
     ui.useBtn.disabled = count === 0;
+    ui.row.classList.toggle("empty", count === 0);
     ui.buyBtn.disabled = state.coins < ITEMS[key].price;
   }
+  itemUI.hammer.row.classList.toggle("active", state.hammerMode);
   itemUI.hammer.useBtn.textContent = state.hammerMode ? "취소" : "사용";
   playArea.classList.toggle("hammer-mode", state.hammerMode);
 }
@@ -522,7 +540,7 @@ for (const key of ITEM_KEYS) {
 
   const ownedRow = document.createElement("li");
   ownedRow.innerHTML = `
-    <span>${item.name} <span class="item-count"></span></span>
+    <span><span class="item-icon">${item.icon}</span>${item.name} <span class="item-count"></span></span>
     <button class="btn btn-small" type="button" aria-label="${item.name} 사용">사용</button>`;
   inventoryList.append(ownedRow);
 
@@ -536,6 +554,7 @@ for (const key of ITEM_KEYS) {
   shopList.append(shopRow);
 
   itemUI[key] = {
+    row: ownedRow,
     count: ownedRow.querySelector(".item-count"),
     useBtn: ownedRow.querySelector("button"),
     owned: shopRow.querySelector(".item-count"),
@@ -648,7 +667,7 @@ function setTilt(deg) {
   // 기울어진 상자가 화면보다 넓으면(휴대폰) 화면에 맞게 잠깐 줄인다
   const tiltedWidth =
     (box.offsetWidth + 20) * Math.abs(Math.cos(rad)) + box.offsetHeight * Math.abs(Math.sin(rad));
-  const fit = Math.min(1, document.documentElement.clientWidth / tiltedWidth);
+  const fit = Math.min(1, document.documentElement.clientWidth / (tiltedWidth * viewScale));
   box.style.transform = `rotate(${deg}deg) scale(${fit})`;
 }
 
@@ -1079,6 +1098,7 @@ function loadCustom() {
 // ===================================================
 loadCustom();
 loadItems();
+fitMachine();
 placeClaw();
 showHoldingFruit();
 showNextFruit();

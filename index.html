@@ -12,12 +12,12 @@
     <!-- 왼쪽 위: 레벨 / 목표 / 점수 -->
     <section class="info card">
       <div class="info-level">
-        <span class="label">현재 레벨</span>
+        <span class="label pc-only">현재 레벨</span>
         <span class="level-badge">Lv.<strong id="level">1</strong></span>
       </div>
-      <p class="info-target">다음 목표: <strong id="target">100</strong>점</p>
+      <p class="info-target"><span class="pc-only">다음 </span>목표: <strong id="target">100</strong>점</p>
       <div class="info-score">
-        <span class="label">현재 점수</span>
+        <span class="label"><span class="pc-only">현재 </span>점수</span>
         <strong id="score">0</strong>
       </div>
     </section>
@@ -26,7 +26,7 @@
     <section class="wallet">
       <p class="coin card">
         <span class="coin-icon">🪙</span>
-        <span class="label">보유 코인</span>
+        <span class="label pc-only">보유 코인</span>
         <strong id="coin">0</strong>
       </p>
       <button class="btn btn-shop" type="button">🛒 상점</button>
@@ -36,21 +36,24 @@
     <section class="play-area">
       <h1 class="title">냥냥 수박게임</h1>
 
-      <!-- 과일을 잡고 있는 집게 -->
-      <div class="dropper">
-        <div class="dropper-bar"><span>🐾</span></div>
-        <div class="claw">
-          <span class="claw-arm left"></span>
-          <span class="claw-arm right"></span>
-          <canvas class="holding" role="img"></canvas>
+      <!-- 집게 + 상자: 휴대폰에서는 이 덩어리를 통째로 줄인다 -->
+      <div class="machine">
+        <!-- 과일을 잡고 있는 집게 -->
+        <div class="dropper">
+          <div class="dropper-bar"><span>🐾</span></div>
+          <div class="claw">
+            <span class="claw-arm left"></span>
+            <span class="claw-arm right"></span>
+            <canvas class="holding" role="img"></canvas>
+          </div>
         </div>
-      </div>
 
-      <!-- 상자 -->
-      <div class="box">
-        <div class="box-lid"></div>
-        <div class="box-body">
-          <div class="dead-line"><span>여기 넘으면 끝!</span></div>
+        <!-- 상자 -->
+        <div class="box">
+          <div class="box-lid"></div>
+          <div class="box-body">
+            <div class="dead-line"><span>여기 넘으면 끝!</span></div>
+          </div>
         </div>
       </div>
     </section>
@@ -58,12 +61,12 @@
     <!-- 왼쪽 아래: 다음 과일 / 보유 아이템 -->
     <section class="side">
       <div class="next card">
-        <span class="label">다음 과일</span>
+        <span class="label">다음<span class="pc-only"> 과일</span></span>
         <canvas id="next-fruit" role="img"></canvas>
-        <span id="next-name"></span>
+        <span id="next-name" class="pc-only"></span>
       </div>
       <div class="inventory card">
-        <span class="label">내 아이템</span>
+        <span class="label pc-only">내 아이템</span>
         <ul id="inventory-list"></ul>
       </div>
     </section>
@@ -85,7 +88,7 @@
 
     <!-- 아래: 과일 커스텀 -->
     <section class="bottom">
-      <button class="btn btn-custom" type="button">🎨 과일 커스텀</button>
+      <button class="btn btn-custom" type="button">🎨 <span class="pc-only">과일 </span>커스텀</button>
     </section>
 
   </main>
